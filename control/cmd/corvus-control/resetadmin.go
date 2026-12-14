@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -29,14 +30,19 @@ tokens they created. Run it inside the container, for example:
 func resetAdmin(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("reset-admin", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprint(stderr, resetAdminUsage) }
+	fs.Usage = func() {}
 	email := fs.String("email", "", "")
 	disableMFA := fs.Bool("disable-mfa", false, "")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, resetAdminUsage)
+			return 0
+		}
+		fmt.Fprint(stderr, resetAdminUsage)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		fs.Usage()
+		fmt.Fprint(stderr, resetAdminUsage)
 		return 2
 	}
 	dataDir := env("CORVUS_DATA_DIR", "/data")
@@ -51,8 +57,6 @@ func resetAdmin(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	// docker exec runs as root: act as the owner of the data so that files SQLite
-	// creates next to the database stay writable for Corvus.
 	if err := dropToOwner(dataDir); err != nil {
 		fmt.Fprintf(stderr, "reset-admin: %v\n", err)
 		return 1
